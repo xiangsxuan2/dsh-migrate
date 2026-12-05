@@ -379,14 +379,20 @@ function migrate(o) {
         continue;
       }
       const cwd = info.header?.cwd;
-      const inScope = typeof cwd === 'string' && pathKey(cwd) === pathKey(oldCwd);
-      if (!inScope) continue;
+      if (typeof cwd !== 'string') continue;
+      const cwdKey = pathKey(cwd);
+      const isOld = cwdKey === pathKey(oldCwd);
+      // header 已经是新路径、但会话目录还留在旧项目目录下（上次跑到一半被打断）→ 只搬不改
+      const misplaced = pathKey(path.dirname(sessionDir)) !== pathKey(newProjectDir);
+      if (!isOld && !(cwdKey === pathKey(newCwd) && misplaced)) continue;
       plan.sessions.push({
         id: sessionEnt.name,
         dir: sessionDir,
         file: logFile,
         info,
         target: path.join(newProjectDir, sessionEnt.name),
+        rewrite: isOld,
+        move: misplaced,
       });
     }
   }
@@ -403,7 +409,7 @@ function migrate(o) {
       }
     }
     for (const s of plan.sessions) {
-      backup.add(s.file, path.join('sessions', oldKey, s.id, path.basename(s.file)));
+      if (s.rewrite) backup.add(s.file, path.join('sessions', oldKey, s.id, path.basename(s.file)));
     }
     backup.finish({ old: oldCwd, new: newCwd, root, at: new Date().toISOString() });
     log(`[0/5] 已备份到 ${dir}（${backup.entries.length} 个文件，${fmtMB(backup.bytes)}）`);
@@ -435,21 +441,24 @@ function migrate(o) {
   let rewritten = 0;
   let moved = 0;
   for (const s of plan.sessions) {
-    const header = { ...s.info.header, cwd: newCwd };
     if (o.apply) {
-      const after = buildRewritten(s.info, header);
-      writeAtomic(s.file, after);
-      rewritten++;
-      if (pathKey(path.dirname(s.dir)) !== pathKey(newProjectDir)) {
+      if (s.rewrite) {
+        writeAtomic(s.file, buildRewritten(s.info, { ...s.info.header, cwd: newCwd }));
+        rewritten++;
+      }
+      if (s.move) {
         if (fs.existsSync(s.target)) throw new Error(`目标会话目录已存在，拒绝覆盖：${s.target}`);
         fs.mkdirSync(newProjectDir, { recursive: true });
         fs.renameSync(s.dir, s.target);
         moved++;
       }
     } else {
-      rewritten++;
-      if (pathKey(path.dirname(s.dir)) !== pathKey(newProjectDir)) moved++;
-      log(`  - ${s.id}: cwd -> ${newCwd}${pathKey(path.dirname(s.dir)) === pathKey(newProjectDir) ? '' : '，并搬到新项目目录'}`);
+      if (s.rewrite) rewritten++;
+      if (s.move) moved++;
+      const what = [s.rewrite ? `改写 cwd 为 ${newCwd}` : 'header 已是新路径', s.move ? '搬到新项目目录' : '']
+        .filter(Boolean)
+        .join('，');
+      log(`  - ${s.id}: ${what}`);
     }
     if (s.info.torn) warn(`  ! ${s.id}: 文件末尾有未写完的帧，已原样保留（DSH 会自行忽略）`);
   }

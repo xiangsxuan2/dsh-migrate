@@ -273,8 +273,33 @@ try {
 check(fs.readFileSync(fileDNew).equals(afterFirst), '重复执行没有再改文件');
 check(headerOf(fileDNew).cwd === newCwd || key(headerOf(fileDNew).cwd) === key(newCwd), 'header.cwd 保持新路径');
 
-// 5. 新路径不存在应报错
-console.log('\n== 5. 反向检查 ==');
+// 5. 上次跑到一半：header 已改、目录还在旧项目目录下，应当只搬不改
+console.log('\n== 5. 半途中断后的续跑 ==');
+const root2 = path.join(tmp, 'dsh2');
+const old2 = path.join(tmp, '中断前');
+const new2 = path.join(tmp, '中断后');
+fs.mkdirSync(path.join(root2, 'sessions'), { recursive: true });
+fs.mkdirSync(new2, { recursive: true });
+const oldKey2 = projectKey(old2);
+const newKey2 = projectKey(new2);
+const halfDone = writeZstdLog(
+  path.join(root2, 'sessions', oldKey2, 'session-x'),
+  { type: 'session', version: 4, id: 'session-x', cwd: new2, createdAt: 9 },
+  ['{"type":"user/message","text":"半途"}'],
+);
+const halfBytes = fs.readFileSync(halfDone);
+try {
+  run('--root', root2, '--old', old2, '--new', new2, '--apply', '--force', '--no-backup');
+  const landed = path.join(root2, 'sessions', newKey2, 'session-x', 'session.v4.jsonl.zstd');
+  check(fs.existsSync(landed), '半途会话被搬到新项目目录');
+  check(fs.readFileSync(landed).equals(halfBytes), '半途会话的文件内容原样未动');
+  check(!fs.existsSync(path.join(root2, 'sessions', oldKey2, 'session-x')), '旧位置已清空');
+} catch (e) {
+  check(false, `续跑失败：${e.stderr || e.message}`);
+}
+
+// 6. 新路径不存在应报错
+console.log('\n== 6. 反向检查 ==');
 try {
   run('--old', path.join(tmp, '不存在'), '--new', path.join(tmp, '也不存在'), '--apply', '--force', '--no-backup');
   check(false, '旧路径不存在时应当报错');
