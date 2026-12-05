@@ -1,0 +1,31 @@
+# 一次性排查产物：需要时能重新生成，不入库
+asar*.mjs
+asar*.txt
+s*.txt
+*.out.txt
+ls*.mjs
+scan.mjs
+search.mjs
+recon.mjs
+verify*.mjs
+fixture*/
+backup-*/
+.tmp-test-*
+
+# 反编译出来的 DSH 源码（体积大、且不宜再分发）
+format.ts.txt
+paths.ts.txt
+persist-index.ts.txt
+storage.ts.txt
+workspace-index.ts.txt
+zstd.ts.txt
+zstdpub.ts.txt
+
+# 旧的一次性迁移脚本（已被 dsh-workspace-mover/ 取代，文件留在磁盘上备查）
+migrate.mjs
+migrate-run.log
+finish.ps1
+一键迁移并重开DSH.cmd
+
+# 工具运行日志
+dsh-workspace-mover/logs/
